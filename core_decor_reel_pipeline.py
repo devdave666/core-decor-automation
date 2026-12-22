@@ -196,6 +196,43 @@ def get_audio_duration_seconds(wav_path):
     return float(result.stdout.strip())
 
 
+def has_audio_stream(video_path):
+    """True if the file has at least one audio stream (ffprobe)."""
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a",
+         "-show_entries", "stream=index", "-of", "csv=p=0", str(video_path)],
+        capture_output=True, text=True,
+    )
+    return result.returncode == 0 and bool(result.stdout.strip())
+
+
+def download_template_with_audio(templates, start_idx, output_dir, label="Using template"):
+    """
+    Downloads the template at start_idx, skipping forward past any template that
+    has no audio track. Every pipeline takes its music from the template, so a
+    silent file (e.g. a video-only export dropped into the Drive Template Reels
+    folder) can never work -- and because rotation state only advances after a
+    successful publish, one silent template used to wedge every pipeline on it
+    permanently ("Output file does not contain any stream", Oct-Dec 2026).
+    Returns (path, idx_actually_used).
+    """
+    from drive_upload import download_file
+
+    n = len(templates)
+    dest = Path(output_dir) / "template.mp4"
+    for step in range(n):
+        idx = (start_idx + step) % n
+        template = templates[idx]
+        log.info("%s %d/%d: %s", label, idx + 1, n, template["name"])
+        download_file(template["id"], dest)
+        if has_audio_stream(dest):
+            return dest, idx
+        log.warning("Template %d/%d (%s) has no audio track -- skipping it. "
+                    "Remove it from the Drive Template Reels folder or re-export it with audio.",
+                    idx + 1, n, template["name"])
+    raise PipelineError(f"None of the {n} templates in the Drive Template Reels folder has an audio track")
+
+
 # ---------------------------------------------------------------------------
 # STAGE 2 — Rhythm & timing extraction
 # ---------------------------------------------------------------------------
@@ -1258,11 +1295,7 @@ def fetch_next_template(repo_root, output_dir):
         raise PipelineError("No template reels found in the Drive Template Reels folder")
 
     idx = _read_counter(repo_root, TEMPLATE_INDEX_FILE, default=0) % len(templates)
-    template = templates[idx]
-    log.info("Using template %d/%d: %s", idx + 1, len(templates), template["name"])
-
-    dest = Path(output_dir) / "template.mp4"
-    download_file(template["id"], dest)
+    dest, idx = download_template_with_audio(templates, idx, output_dir, "Using template")
     return dest, idx, len(templates)
 
 
