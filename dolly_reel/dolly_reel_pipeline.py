@@ -131,11 +131,7 @@ def _fetch_template_for_audio(repo_root, output_dir):
         raise core.PipelineError("No template reels found in the Drive Template Reels folder")
 
     idx = core._read_counter(repo_root, TEMPLATE_INDEX_FILE, default=0) % len(templates)
-    template = templates[idx]
-    log.info("Using template %d/%d for audio: %s", idx + 1, len(templates), template["name"])
-
-    dest = Path(output_dir) / "template.mp4"
-    download_file(template["id"], dest)
+    dest, idx = core.download_template_with_audio(templates, idx, output_dir, "Using template for audio")
     return dest, idx, len(templates)
 
 
