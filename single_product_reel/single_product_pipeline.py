@@ -224,16 +224,16 @@ def run_pipeline():
 
         ig_id = core.publish_to_instagram(public_url, link_in_bio_caption)
         fb_id = core.publish_to_facebook(public_url, link_in_bio_caption, expected_duration_s=duration)
-        tiktok_id = core.publish_to_buffer(
+        tiktok_id = core.publish_to_buffer_best_effort(
             public_url, link_in_bio_caption, os.environ["BUFFER_TIKTOK_CHANNEL_ID"], "tiktok",
         )
-        yt_id = core.publish_to_buffer(
+        yt_id = core.publish_to_buffer_best_effort(
             public_url, link_in_bio_caption, os.environ["BUFFER_YOUTUBE_CHANNEL_ID"], "youtube",
             youtube_title=link_in_bio_caption.split("\n")[0][:100],
         )
         pinterest_channel_id = os.environ.get("BUFFER_PINTEREST_CHANNEL_ID", "").strip()
         if pinterest_channel_id:
-            pinterest_id = core.publish_to_buffer(public_url, pinterest_caption, pinterest_channel_id, "pinterest")
+            pinterest_id = core.publish_to_buffer_best_effort(public_url, pinterest_caption, pinterest_channel_id, "pinterest")
         else:
             # Optional, not required: Dev confirmed Pinterest is Buffer-connected but
             # the channel id secret isn't set up yet ("it's okay if you can't write a

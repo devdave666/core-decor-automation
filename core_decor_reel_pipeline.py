@@ -894,6 +894,24 @@ def publish_to_buffer(video_public_url, caption, channel_id, platform, youtube_t
     return post_id
 
 
+def publish_to_buffer_best_effort(video_public_url, caption, channel_id, platform, youtube_title=None):
+    """
+    Same as publish_to_buffer, but a failure is logged as a warning and returns
+    None instead of stopping the run. By the time the Buffer platforms are
+    reached, Instagram and Facebook have already published, so stopping here
+    leaves rotation state un-advanced and the next run (or Missed Post Check's
+    re-dispatch) posts the same reel to Instagram again. Seen for real on
+    2026-12-28: Dolly Reel published to IG/FB/TikTok, then Buffer refused
+    YouTube ("maximum number of posts YouTube allows in a day (0)").
+    """
+    try:
+        return publish_to_buffer(video_public_url, caption, channel_id, platform, youtube_title=youtube_title)
+    except Exception as e:  # noqa: BLE001 -- any Buffer failure must not undo the IG/FB post
+        log.warning("Buffer publish to %s failed, continuing without it: %s", platform, e)
+        print(f"::warning::Buffer publish to {platform} failed: {e}")
+        return None
+
+
 def publish_to_instagram(video_public_url, caption):
     ig_user_id = os.environ["META_IG_BUSINESS_ACCOUNT_ID"]
 
@@ -1366,11 +1384,11 @@ def run_pipeline():
             fb_id = None
         else:
             fb_id = publish_to_facebook(public_url, caption, expected_duration_s=duration)
-        tiktok_id = publish_to_buffer(public_url, caption, os.environ["BUFFER_TIKTOK_CHANNEL_ID"], "tiktok")
-        yt_id = publish_to_buffer(public_url, caption, os.environ["BUFFER_YOUTUBE_CHANNEL_ID"], "youtube",
-                                    youtube_title=caption.split("\n")[0][:100])
+        tiktok_id = publish_to_buffer_best_effort(public_url, caption, os.environ["BUFFER_TIKTOK_CHANNEL_ID"], "tiktok")
+        yt_id = publish_to_buffer_best_effort(public_url, caption, os.environ["BUFFER_YOUTUBE_CHANNEL_ID"], "youtube",
+                                                youtube_title=caption.split("\n")[0][:100])
 
-        # Advance all rotation state ONLY after both platforms confirm — a failed run
+        # Advance all rotation state ONLY after Instagram and Facebook confirm — a failed run
         # shouldn't skip a template, a block of concepts, or a caption slot.
         advance_caption_index(repo_root, caption_idx)
         _write_and_commit_counter(repo_root, TEMPLATE_INDEX_FILE, (template_idx + 1) % n_templates,

@@ -233,8 +233,8 @@ def run_pipeline():
 
         ig_id = core.publish_to_instagram(public_url, caption)
         fb_id = core.publish_to_facebook(public_url, caption, expected_duration_s=duration)
-        tiktok_id = core.publish_to_buffer(public_url, caption, os.environ["BUFFER_TIKTOK_CHANNEL_ID"], "tiktok")
-        yt_id = core.publish_to_buffer(public_url, caption, os.environ["BUFFER_YOUTUBE_CHANNEL_ID"], "youtube",
+        tiktok_id = core.publish_to_buffer_best_effort(public_url, caption, os.environ["BUFFER_TIKTOK_CHANNEL_ID"], "tiktok")
+        yt_id = core.publish_to_buffer_best_effort(public_url, caption, os.environ["BUFFER_YOUTUBE_CHANNEL_ID"], "youtube",
                                          youtube_title=opinion_pair[0][:100])
 
         core._write_and_commit_counter(repo_root, APPLICATION_INDEX_FILE, (app_idx + n_segments) % len(images),
