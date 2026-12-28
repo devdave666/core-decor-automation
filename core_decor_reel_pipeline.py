@@ -196,6 +196,19 @@ def get_audio_duration_seconds(wav_path):
     return float(result.stdout.strip())
 
 
+def get_media_duration_seconds(path):
+    """Container duration in seconds, or None if ffprobe can't read it."""
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+        capture_output=True, text=True,
+    )
+    try:
+        return float(result.stdout.strip())
+    except ValueError:
+        return None
+
+
 def has_audio_stream(video_path):
     """True if the file has at least one audio stream (ffprobe)."""
     result = subprocess.run(
@@ -214,6 +227,7 @@ def download_template_with_audio(templates, start_idx, output_dir, label="Using 
     folder) can never work -- and because rotation state only advances after a
     successful publish, one silent template used to wedge every pipeline on it
     permanently ("Output file does not contain any stream", Oct-Dec 2026).
+    Templates longer than Meta's Reels limit are skipped the same way.
     Returns (path, idx_actually_used).
     """
     from drive_upload import download_file
@@ -225,12 +239,24 @@ def download_template_with_audio(templates, start_idx, output_dir, label="Using 
         template = templates[idx]
         log.info("%s %d/%d: %s", label, idx + 1, n, template["name"])
         download_file(template["id"], dest)
-        if has_audio_stream(dest):
-            return dest, idx
-        log.warning("Template %d/%d (%s) has no audio track -- skipping it. "
-                    "Remove it from the Drive Template Reels folder or re-export it with audio.",
-                    idx + 1, n, template["name"])
-    raise PipelineError(f"None of the {n} templates in the Drive Template Reels folder has an audio track")
+        if not has_audio_stream(dest):
+            log.warning("Template %d/%d (%s) has no audio track -- skipping it. "
+                        "Remove it from the Drive Template Reels folder or re-export it with audio.",
+                        idx + 1, n, template["name"])
+            continue
+        # The reel takes the template's full audio length, so a template outside
+        # Meta's Reels range can never publish (video.mp4, 222.5s, Dec 22 2026).
+        duration = get_media_duration_seconds(dest)
+        if duration is None or not (MIN_REEL_SECONDS <= duration <= MAX_REEL_SECONDS):
+            log.warning("Template %d/%d (%s) is %s long, outside the %d-%ds Reels range -- skipping it. "
+                        "Remove it from the Drive Template Reels folder or trim it.",
+                        idx + 1, n, template["name"],
+                        "unknown" if duration is None else f"{duration:.1f}s",
+                        MIN_REEL_SECONDS, MAX_REEL_SECONDS)
+            continue
+        return dest, idx
+    raise PipelineError(f"None of the {n} templates in the Drive Template Reels folder "
+                        f"has an audio track and a {MIN_REEL_SECONDS}-{MAX_REEL_SECONDS}s length")
 
 
 # ---------------------------------------------------------------------------
